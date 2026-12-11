@@ -7,7 +7,7 @@ const server = app.listen(env.PORT, () => {
   console.log(`API rodando em http://localhost:${env.PORT} (${env.NODE_ENV})`);
 });
 
-function shutdown(signal: string) {
+function shutdown(signal: string): void {
   console.log(`${signal} recebido, encerrando...`);
   server.close(() => process.exit(0));
 }
