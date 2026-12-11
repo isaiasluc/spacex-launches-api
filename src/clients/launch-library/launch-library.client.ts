@@ -8,15 +8,23 @@ export const SPACEX_LSP_ID = 121;
 export interface LaunchLibraryClientOptions {
   baseURL: string;
   timeoutMs: number;
-  limit?: number;
+}
+
+export interface PageParams {
+  limit: number;
+  offset: number;
+}
+
+export interface LL2Page {
+  /** Total de lançamentos na LL2 para essa lista (campo count). */
+  total: number;
+  launches: LL2Launch[];
 }
 
 export class LaunchLibraryClient {
   private readonly http: AxiosInstance;
-  private readonly limit: number;
 
-  constructor({ baseURL, timeoutMs, limit = 20 }: LaunchLibraryClientOptions) {
-    this.limit = limit;
+  constructor({ baseURL, timeoutMs }: LaunchLibraryClientOptions) {
     this.http = axios.create({
       baseURL,
       timeout: timeoutMs,
@@ -24,20 +32,20 @@ export class LaunchLibraryClient {
     });
   }
 
-  getUpcoming(): Promise<LL2Launch[]> {
-    return this.fetchLaunches('/launches/upcoming/');
+  getUpcoming(page: PageParams): Promise<LL2Page> {
+    return this.fetchLaunches('/launches/upcoming/', page);
   }
 
-  getPast(): Promise<LL2Launch[]> {
-    return this.fetchLaunches('/launches/previous/');
+  getPast(page: PageParams): Promise<LL2Page> {
+    return this.fetchLaunches('/launches/previous/', page);
   }
 
-  private async fetchLaunches(path: string): Promise<LL2Launch[]> {
+  private async fetchLaunches(path: string, { limit, offset }: PageParams): Promise<LL2Page> {
     let data: unknown;
 
     try {
       const response = await this.http.get<unknown>(path, {
-        params: { lsp__id: SPACEX_LSP_ID, limit: this.limit, mode: 'detailed' },
+        params: { lsp__id: SPACEX_LSP_ID, limit, offset, mode: 'detailed' },
       });
       data = response.data;
     } catch (error) {
@@ -66,7 +74,7 @@ export class LaunchLibraryClient {
       }
     }
 
-    return launches;
+    return { total: page.data.count, launches };
   }
 }
 
