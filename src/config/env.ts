@@ -5,6 +5,10 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3333),
   LL2_BASE_URL: z.url().default('https://ll.thespacedevs.com/2.3.0'),
   LL2_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
+  /** Teto local de chamadas à LL2 por hora (o limite real é 15; deixamos folga). */
+  LL2_MAX_REQUESTS_PER_HOUR: z.coerce.number().int().positive().default(14),
+  /** Opcional: sem REDIS_URL a API usa só o cache em memória. */
+  REDIS_URL: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

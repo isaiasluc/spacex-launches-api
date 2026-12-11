@@ -65,7 +65,7 @@ export function toLaunchDetail(launch: LL2Launch): LaunchDetailDTO {
     patch: patch ? { name: patch.name, imageUrl: patch.image_url } : null,
     booster: firstStage
       ? {
-          serial: firstStage.launcher?.serial_number ?? null,
+          serial: normalizeSerial(firstStage.launcher?.serial_number),
           flightNumber: firstStage.launcher_flight_number ?? null,
           reused: firstStage.reused ?? null,
           landing: firstStage.landing
@@ -97,4 +97,10 @@ export function toLaunchDetail(launch: LL2Launch): LaunchDetailDTO {
       url: update.info_url ?? null,
     })),
   };
+}
+
+/** Em lançamentos ainda sem booster definido a LL2 manda "Unknown F9" em vez de null. */
+function normalizeSerial(serial: string | null | undefined): string | null {
+  if (!serial || /^unknown/i.test(serial)) return null;
+  return serial;
 }

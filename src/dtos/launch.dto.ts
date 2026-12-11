@@ -63,3 +63,11 @@ export interface LaunchDetailDTO extends LaunchSummaryDTO {
   };
   updates: { comment: string; createdAt: string; url: string | null }[];
 }
+
+/** Informação de cache que vai no meta das respostas. */
+export interface CacheMetaDTO {
+  /** Quando o dado foi buscado na LL2. */
+  cachedAt: string;
+  /** true quando o dado passou do TTL e está sendo revalidado (ou a LL2 está indisponível). */
+  stale: boolean;
+}

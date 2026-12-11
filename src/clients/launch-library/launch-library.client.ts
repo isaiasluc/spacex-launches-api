@@ -1,13 +1,18 @@
 import axios, { type AxiosInstance } from 'axios';
 import { LaunchLibraryError, LaunchLibraryRateLimitError } from '../../errors/launch-library.error';
 import { type LL2Launch, ll2LaunchSchema, ll2PaginatedSchema } from './ll2.schemas';
+import type { RequestBudget } from './request-budget';
 
 /** id da SpaceX na LL2. Filtrar por id é mais estável que por nome. */
 export const SPACEX_LSP_ID = 121;
 
+/** Se a LL2 mandar 429 sem Retry-After, esperamos esse tempo antes de tentar de novo. */
+const DEFAULT_BLOCK_SECONDS = 15 * 60;
+
 export interface LaunchLibraryClientOptions {
   baseURL: string;
   timeoutMs: number;
+  budget: RequestBudget;
 }
 
 export interface PageParams {
@@ -23,8 +28,10 @@ export interface LL2Page {
 
 export class LaunchLibraryClient {
   private readonly http: AxiosInstance;
+  private readonly budget: RequestBudget;
 
-  constructor({ baseURL, timeoutMs }: LaunchLibraryClientOptions) {
+  constructor({ baseURL, timeoutMs, budget }: LaunchLibraryClientOptions) {
+    this.budget = budget;
     this.http = axios.create({
       baseURL,
       timeout: timeoutMs,
@@ -40,17 +47,38 @@ export class LaunchLibraryClient {
     return this.fetchLaunches('/launches/previous/', page);
   }
 
-  private async fetchLaunches(path: string, { limit, offset }: PageParams): Promise<LL2Page> {
+  /** Detalhe de um lançamento da SpaceX. Retorna null se não existir ou não for da SpaceX. */
+  async getById(id: string): Promise<LL2Launch | null> {
     let data: unknown;
 
     try {
-      const response = await this.http.get<unknown>(path, {
-        params: { lsp__id: SPACEX_LSP_ID, limit, offset, mode: 'detailed' },
-      });
-      data = response.data;
+      data = await this.request(`/launches/${encodeURIComponent(id)}/`, { mode: 'detailed' });
     } catch (error) {
-      throw toLaunchLibraryError(error);
+      if (error instanceof LaunchLibraryError && error.status === 404) return null;
+      throw error;
     }
+
+    const parsed = ll2LaunchSchema.safeParse(data);
+    if (!parsed.success) {
+      throw new LaunchLibraryError(
+        'Resposta da Launch Library 2 em formato inesperado',
+        undefined,
+        {
+          cause: parsed.error,
+        },
+      );
+    }
+
+    return parsed.data.launch_service_provider?.id === SPACEX_LSP_ID ? parsed.data : null;
+  }
+
+  private async fetchLaunches(path: string, { limit, offset }: PageParams): Promise<LL2Page> {
+    const data = await this.request(path, {
+      lsp__id: SPACEX_LSP_ID,
+      limit,
+      offset,
+      mode: 'detailed',
+    });
 
     const page = ll2PaginatedSchema.safeParse(data);
     if (!page.success) {
@@ -75,6 +103,24 @@ export class LaunchLibraryClient {
     }
 
     return { total: page.data.count, launches };
+  }
+
+  /** Único ponto que fala com a LL2: passa pelo orçamento e traduz os erros. */
+  private async request(path: string, params: Record<string, string | number>): Promise<unknown> {
+    if (!this.budget.tryConsume()) {
+      throw new LaunchLibraryRateLimitError(this.budget.retryAfterSeconds());
+    }
+
+    try {
+      const response = await this.http.get<unknown>(path, { params });
+      return response.data;
+    } catch (error) {
+      const mapped = toLaunchLibraryError(error);
+      if (mapped instanceof LaunchLibraryRateLimitError) {
+        this.budget.blockFor(mapped.retryAfterSeconds ?? DEFAULT_BLOCK_SECONDS);
+      }
+      throw mapped;
+    }
   }
 }
 

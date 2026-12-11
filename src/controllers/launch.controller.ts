@@ -20,9 +20,9 @@ export class LaunchController {
 
   getById = async (req: Request, res: Response) => {
     const { id } = idParamsSchema.parse(req.params);
-    const launch = await this.service.getById(id);
+    const result = await this.service.getById(id);
 
-    res.json({ data: launch });
+    res.json(result);
   };
 
   private async list(type: LaunchListType, req: Request, res: Response) {

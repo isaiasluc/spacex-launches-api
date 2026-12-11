@@ -10,13 +10,16 @@ export class LaunchLibraryError extends Error {
   }
 }
 
-/** 429: estouramos o limite de 15 req/h. O service usa isso para servir cache antigo. */
+/**
+ * Sem chamadas disponíveis: a LL2 respondeu 429 ou o nosso orçamento local acabou.
+ * O service segue servindo o cache antigo; sem cache, vira 503 com Retry-After.
+ */
 export class LaunchLibraryRateLimitError extends LaunchLibraryError {
   constructor(
     public readonly retryAfterSeconds?: number,
     options?: ErrorOptions,
   ) {
-    super('Rate limit da Launch Library 2 atingido', 429, options);
+    super('Limite de chamadas à Launch Library 2 atingido', 429, options);
     this.name = 'LaunchLibraryRateLimitError';
   }
 }

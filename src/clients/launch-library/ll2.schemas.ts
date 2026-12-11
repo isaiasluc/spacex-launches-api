@@ -52,6 +52,7 @@ export const ll2LaunchSchema = z.object({
   window_start: z.string().nullish(),
   window_end: z.string().nullish(),
   status: z.object({ name: z.string(), abbrev: z.string() }),
+  launch_service_provider: z.object({ id: z.number() }).nullish(),
   failreason: z.string().nullish(),
   webcast_live: z.boolean().nullish(),
   image: z.object({ image_url: z.string(), thumbnail_url: z.string().nullish() }).nullish(),
