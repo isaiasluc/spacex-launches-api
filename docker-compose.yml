@@ -1,10 +1,33 @@
 services:
+  api:
+    build: .
+    ports:
+      - '${PORT:-3333}:3333'
+    environment:
+      PORT: 3333
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      LL2_BASE_URL: ${LL2_BASE_URL:-https://ll.thespacedevs.com/2.3.0}
+      LL2_MAX_REQUESTS_PER_HOUR: ${LL2_MAX_REQUESTS_PER_HOUR:-14}
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
   redis:
     image: redis:7-alpine
     ports:
       - '6379:6379'
+    volumes:
+      - redis-data:/data
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
       timeout: 3s
       retries: 5
+    restart: unless-stopped
+
+volumes:
+  redis-data:
