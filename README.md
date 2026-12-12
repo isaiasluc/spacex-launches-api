@@ -69,6 +69,8 @@ Validadas com **zod** na inicialização: se algo estiver errado, a API nem sobe
 
 ## Endpoints
 
+> Documentação interativa (Swagger UI) em **`/docs`** e especificação OpenAPI 3.1 em **`/docs/openapi.json`**.
+
 ### `GET /launches/upcoming?page=1` e `GET /launches/past?page=1`
 
 Lista paginada, **20 itens por página**, `page` de 1 a 10.
@@ -195,6 +197,7 @@ src/
   cache/         CacheProvider (interface), MemoryCache, RedisCache, FallbackCache
   mappers/       LL2 → DTOs da API
   dtos/          contrato com o front
+  docs/          especificação OpenAPI (servida em /docs)
   errors/        AppError, NotFoundError, erros da LL2
   middlewares/   request logger (pino-http) e error handler
   lib/           logger (pino)
@@ -244,9 +247,10 @@ Com o dado vencido, a resposta sai na hora com o valor antigo e a atualização 
 
 ## Testes e qualidade
 
-- **Vitest**, com 49 testes:
+- **Vitest**, com 53 testes:
   - **unitários:** mapper (inclusive contra respostas reais da LL2 salvas em `tests/fixtures`), caches, orçamento, client (HTTP mockado com **nock**) e service;
-  - **de rota:** com **supertest**.
+  - **de rota:** com **supertest**;
+  - **da documentação:** a spec OpenAPI é validada com o swagger-parser e precisa cobrir todas as rotas.
 - O service recebe um client falso por injeção de dependência, sem mock de módulo.
 - **CI no GitHub Actions** a cada push: lint, typecheck, format, testes e build.
 - TypeScript estrito (`strict` + `noUncheckedIndexedAccess`), ESLint (typescript-eslint strict) e Prettier.
@@ -255,4 +259,4 @@ Com o dado vencido, a resposta sai na hora com o valor antigo e a atualização 
 
 - Em várias instâncias: mover o orçamento de chamadas e a deduplicação para o Redis (contador e lock compartilhados).
 - Teste do `RedisCache` com Redis real (Testcontainers).
-- Documentação OpenAPI.
+- Gerar a spec OpenAPI a partir dos schemas zod (hoje ela é escrita à mão), ou validar as respostas reais contra ela nos testes.

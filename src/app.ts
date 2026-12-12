@@ -7,6 +7,7 @@ import { NotFoundError } from './errors/app.error';
 import { errorHandler } from './middlewares/error-handler';
 import { requestLogger } from './middlewares/request-logger';
 import { healthRouter } from './routes/health.routes';
+import { createDocsRouter } from './routes/docs.routes';
 import { createLaunchesRouter } from './routes/launches.routes';
 import type { LaunchService } from './services/launch.service';
 
@@ -18,6 +19,8 @@ export function createApp({ launchService }: AppDependencies) {
   const app = express();
 
   app.disable('x-powered-by');
+  // Documentação antes do helmet global: o Swagger UI precisa de uma CSP mais solta.
+  app.use('/docs', createDocsRouter());
   // A API é consumida por um front em outra origem: libera o carregamento cross-origin.
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(cors({ origin: parseCorsOrigin(env.CORS_ORIGIN) }));
