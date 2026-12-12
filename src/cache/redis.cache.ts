@@ -18,12 +18,15 @@ export class RedisCache implements CacheProvider {
 /**
  * Cliente configurado para falhar rápido: se o Redis cair, os comandos erram na hora
  * (sem fila offline) e o FallbackCache assume. O ioredis segue tentando reconectar sozinho.
+ * family: 0 aceita endereço IPv4 e IPv6. O ioredis usa só IPv4 por padrão, e a rede privada do
+ * Railway (redis.railway.internal) pode responder só em IPv6: sem isso a conexão falha com ENOTFOUND.
  */
 export function createRedisClient(url: string): Redis {
   const redis = new Redis(url, {
     maxRetriesPerRequest: 1,
     enableOfflineQueue: false,
     commandTimeout: 500,
+    family: 0,
   });
 
   // Loga só a mudança de estado, para não encher o log a cada tentativa de reconexão.
