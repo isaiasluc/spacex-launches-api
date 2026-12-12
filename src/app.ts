@@ -3,7 +3,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { env } from './config/env';
 import { LaunchController } from './controllers/launch.controller';
-import { NotFoundError } from './errors/app.error';
+import { RouteNotFoundError } from './errors/app.error';
 import { errorHandler } from './middlewares/error-handler';
 import { requestLogger } from './middlewares/request-logger';
 import { healthRouter } from './routes/health.routes';
@@ -30,7 +30,7 @@ export function createApp({ launchService }: AppDependencies) {
   app.use('/launches', createLaunchesRouter(new LaunchController(launchService)));
 
   app.use(() => {
-    throw new NotFoundError('Rota não encontrada');
+    throw new RouteNotFoundError();
   });
   app.use(errorHandler);
 

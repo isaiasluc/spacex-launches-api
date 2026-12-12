@@ -1,3 +1,4 @@
+import { ERROR_CODES } from '../errors/error-code';
 import { MAX_PAGE, PAGE_SIZE } from '../services/launch.service';
 
 /**
@@ -408,8 +409,22 @@ export const openApiSpec = {
         properties: {
           error: {
             type: 'object',
-            required: ['message', 'requestId'],
+            required: ['code', 'message', 'requestId'],
             properties: {
+              code: {
+                type: 'string',
+                enum: [...ERROR_CODES],
+                description: [
+                  'Tipo do erro, estável para o cliente decidir o que mostrar:',
+                  '- `VALIDATION_ERROR` (400): parâmetro inválido',
+                  '- `NOT_FOUND` (404): lançamento inexistente ou que não é da SpaceX',
+                  '- `ROUTE_NOT_FOUND` (404): rota inexistente',
+                  '- `UPSTREAM_ERROR` (502): a LL2 falhou e não há cache',
+                  '- `UPSTREAM_RATE_LIMITED` (503): sem chamadas à LL2 e sem cache',
+                  '- `INTERNAL_ERROR` (500): erro inesperado',
+                ].join('\n'),
+                example: 'NOT_FOUND',
+              },
               message: { type: 'string', example: 'Lançamento não encontrado' },
               requestId: { type: 'string' },
               details: {

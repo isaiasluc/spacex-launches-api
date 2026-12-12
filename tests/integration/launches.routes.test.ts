@@ -67,6 +67,8 @@ describe('rotas /launches', () => {
     const res = await request(app).get('/launches/abc');
 
     expect(res.status).toBe(400);
+    expect(res.body.error).toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(res.body.error.details).toBeDefined();
     expect(source.getById).not.toHaveBeenCalled();
   });
 
@@ -74,7 +76,10 @@ describe('rotas /launches', () => {
     const res = await request(app).get('/launches/00000000-0000-4000-8000-000000000000');
 
     expect(res.status).toBe(404);
-    expect(res.body.error).toMatchObject({ message: 'Lançamento não encontrado' });
+    expect(res.body.error).toMatchObject({
+      code: 'NOT_FOUND',
+      message: 'Lançamento não encontrado',
+    });
     expect(res.body.error.requestId).toBe(res.headers['x-request-id']);
   });
 
@@ -85,6 +90,7 @@ describe('rotas /launches', () => {
 
     expect(res.status).toBe(503);
     expect(res.headers['retry-after']).toBe('300');
+    expect(res.body.error.code).toBe('UPSTREAM_RATE_LIMITED');
   });
 
   it('responde 502 quando a LL2 falha', async () => {
@@ -93,14 +99,30 @@ describe('rotas /launches', () => {
     const res = await request(app).get('/launches/upcoming');
 
     expect(res.status).toBe(502);
-    expect(res.body.error.message).toBe('Falha ao consultar o serviço de lançamentos');
+    expect(res.body.error).toMatchObject({
+      code: 'UPSTREAM_ERROR',
+      message: 'Falha ao consultar o serviço de lançamentos',
+    });
   });
 
   it('responde 404 em JSON para rota desconhecida', async () => {
     const res = await request(app).get('/nada');
 
     expect(res.status).toBe(404);
-    expect(res.body.error.message).toBe('Rota não encontrada');
+    expect(res.body.error).toMatchObject({
+      code: 'ROUTE_NOT_FOUND',
+      message: 'Rota não encontrada',
+    });
+  });
+
+  it('responde 500 com INTERNAL_ERROR sem vazar a mensagem de um erro inesperado', async () => {
+    source.getUpcoming.mockRejectedValue(new Error('segredo interno'));
+
+    const res = await request(app).get('/launches/upcoming');
+
+    expect(res.status).toBe(500);
+    expect(res.body.error).toMatchObject({ code: 'INTERNAL_ERROR', message: 'Erro interno' });
+    expect(JSON.stringify(res.body)).not.toContain('segredo');
   });
 
   it('reaproveita o X-Request-Id enviado pelo cliente', async () => {

@@ -168,15 +168,25 @@ Detalhe de um lançamento: o resumo acima, mais `webcasts`, `links`, `timeline`,
 Todos os erros seguem o mesmo formato, com o `requestId` (também no header `X-Request-Id`) para cruzar com o log:
 
 ```json
-{ "error": { "message": "Lançamento não encontrado", "requestId": "611888d6-..." } }
+{
+  "error": {
+    "code": "NOT_FOUND",
+    "message": "Lançamento não encontrado",
+    "requestId": "611888d6-..."
+  }
+}
 ```
 
-| Status | Quando                                                                   |
-| ------ | ------------------------------------------------------------------------ |
-| 400    | `page` ou `id` inválidos (com `details` do zod)                          |
-| 404    | Lançamento ou rota inexistente                                           |
-| 502    | A LL2 falhou e não há nada em cache                                      |
-| 503    | Sem chamadas disponíveis (rate limit) e nada em cache, com `Retry-After` |
+O `code` é estável e é por ele que o cliente decide o que mostrar; a `message` é só texto para humanos.
+
+| Status | `code`                  | Quando                                                      |
+| ------ | ----------------------- | ----------------------------------------------------------- |
+| 400    | `VALIDATION_ERROR`      | `page` ou `id` inválidos (com `details` do zod)             |
+| 404    | `NOT_FOUND`             | Lançamento inexistente ou que não é da SpaceX               |
+| 404    | `ROUTE_NOT_FOUND`       | Rota inexistente                                            |
+| 502    | `UPSTREAM_ERROR`        | A LL2 falhou e não há nada em cache                         |
+| 503    | `UPSTREAM_RATE_LIMITED` | Sem chamadas disponíveis e nada em cache, com `Retry-After` |
+| 500    | `INTERNAL_ERROR`        | Erro inesperado (detalhes só no log)                        |
 
 ## Arquitetura
 
@@ -198,7 +208,7 @@ src/
   mappers/       LL2 → DTOs da API
   dtos/          contrato com o front
   docs/          especificação OpenAPI (servida em /docs)
-  errors/        AppError, NotFoundError, erros da LL2
+  errors/        códigos de erro, AppError, NotFoundError, erros da LL2
   middlewares/   request logger (pino-http) e error handler
   lib/           logger (pino)
   app.ts         monta o Express (recebe as dependências)
@@ -247,7 +257,7 @@ Com o dado vencido, a resposta sai na hora com o valor antigo e a atualização 
 
 ## Testes e qualidade
 
-- **Vitest**, com 53 testes:
+- **Vitest**, com 54 testes:
   - **unitários:** mapper (inclusive contra respostas reais da LL2 salvas em `tests/fixtures`), caches, orçamento, client (HTTP mockado com **nock**) e service;
   - **de rota:** com **supertest**;
   - **da documentação:** a spec OpenAPI é validada com o swagger-parser e precisa cobrir todas as rotas.
@@ -260,3 +270,4 @@ Com o dado vencido, a resposta sai na hora com o valor antigo e a atualização 
 - Em várias instâncias: mover o orçamento de chamadas e a deduplicação para o Redis (contador e lock compartilhados).
 - Teste do `RedisCache` com Redis real (Testcontainers).
 - Gerar a spec OpenAPI a partir dos schemas zod (hoje ela é escrita à mão), ou validar as respostas reais contra ela nos testes.
+- Rotas `GET /launches/next` e `GET /launches/latest`: hoje o próximo/último é o 1º item de upcoming/past, mas um lançamento recém-decolado ("In Flight") aparece nas duas listas. Essas rotas pulariam esse caso (próximo = 1º que ainda não decolou; último = 1º concluído: Success, Failure ou Partial Failure), sem chamada extra à LL2.

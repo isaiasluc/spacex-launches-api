@@ -1,5 +1,9 @@
+import type { ErrorCode } from './error-code';
+
 /** Falha ao falar com a Launch Library 2 (rede, timeout, 5xx ou formato inesperado). */
 export class LaunchLibraryError extends Error {
+  readonly code: ErrorCode = 'UPSTREAM_ERROR';
+
   constructor(
     message: string,
     public readonly status?: number,
@@ -15,6 +19,8 @@ export class LaunchLibraryError extends Error {
  * O service segue servindo o cache antigo; sem cache, vira 503 com Retry-After.
  */
 export class LaunchLibraryRateLimitError extends LaunchLibraryError {
+  override readonly code: ErrorCode = 'UPSTREAM_RATE_LIMITED';
+
   constructor(
     public readonly retryAfterSeconds?: number,
     options?: ErrorOptions,
