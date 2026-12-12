@@ -4,6 +4,8 @@
 
 API em **Node.js + TypeScript + Express** que consome a [Launch Library 2](https://thespacedevs.com/llapi) (LL2) e expõe os lançamentos da **SpaceX**: próximos, passados (com paginação) e o detalhe de cada lançamento.
 
+**No ar:** https://spacex-launches-api-production.up.railway.app (Railway, com Redis), consumida pelo front em https://spacex-launches-web-alpha.vercel.app ([spacex-launches-web](https://github.com/isaiasluc/spacex-launches-web)). Docs em [`/docs`](https://spacex-launches-api-production.up.railway.app/docs).
+
 O ponto central do projeto é o **cache**: a LL2 permite só **15 requisições por hora** por IP, então a API foi desenhada para quase nunca depender dela em tempo real.
 
 ## Sumário
@@ -14,7 +16,7 @@ O ponto central do projeto é o **cache**: a LL2 permite só **15 requisições 
 - [Arquitetura](#arquitetura)
 - [Decisões técnicas](#decisões-técnicas)
 - [Testes e qualidade](#testes-e-qualidade)
-- [Próximos passos](#próximos-passos)
+- [Deploy](#deploy)
 
 ## Como rodar
 
@@ -265,9 +267,17 @@ Com o dado vencido, a resposta sai na hora com o valor antigo e a atualização 
 - **CI no GitHub Actions** a cada push: lint, typecheck, format, testes e build.
 - TypeScript estrito (`strict` + `noUncheckedIndexedAccess`), ESLint (typescript-eslint strict) e Prettier.
 
-## Próximos passos
+## Deploy
 
-- Em várias instâncias: mover o orçamento de chamadas e a deduplicação para o Redis (contador e lock compartilhados).
-- Teste do `RedisCache` com Redis real (Testcontainers).
-- Gerar a spec OpenAPI a partir dos schemas zod (hoje ela é escrita à mão), ou validar as respostas reais contra ela nos testes.
-- Rotas `GET /launches/next` e `GET /launches/latest`: hoje o próximo/último é o 1º item de upcoming/past, mas um lançamento recém-decolado ("In Flight") aparece nas duas listas. Essas rotas pulariam esse caso (próximo = 1º que ainda não decolou; último = 1º concluído: Success, Failure ou Partial Failure), sem chamada extra à LL2.
+No **Railway**, configurado pelo `railway.json`: build pelo `Dockerfile`, healthcheck em `/health` antes de colocar
+a versão nova no ar e reinício automático se o processo cair. O Redis é o do próprio Railway, no mesmo projeto.
+
+| Variável no Railway | Valor                                                                    |
+| ------------------- | ------------------------------------------------------------------------ |
+| `NODE_ENV`          | `production`                                                             |
+| `REDIS_URL`         | `${{Redis.REDIS_URL}}` (referência ao serviço Redis, sem copiar a senha) |
+| `CORS_ORIGIN`       | `https://spacex-launches-web-alpha.vercel.app`                           |
+| `LOG_LEVEL`         | `info`                                                                   |
+
+O `PORT` é injetado pelo Railway. O cliente Redis usa `family: 0` porque a rede privada do Railway
+(`redis.railway.internal`) pode responder só em IPv6, e o ioredis tenta só IPv4 por padrão.
