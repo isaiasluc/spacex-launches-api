@@ -3,12 +3,16 @@ import type {
   LL2Page,
   PageParams,
 } from '../clients/launch-library/launch-library.client';
+import { logger } from '../lib/logger';
 import type { CacheProvider } from '../cache/cache-provider';
 import type { CacheMetaDTO, LaunchDetailDTO, LaunchSummaryDTO } from '../dtos/launch.dto';
 import { NotFoundError } from '../errors/app.error';
 import { toLaunchDetail, toLaunchSummary } from '../mappers/launch.mapper';
 
 export type LaunchListType = 'upcoming' | 'past';
+
+/** O service depende só destes métodos do client (facilita trocar por um fake nos testes). */
+export type LaunchDataSource = Pick<LaunchLibraryClient, 'getUpcoming' | 'getPast' | 'getById'>;
 
 export const PAGE_SIZE = 20;
 export const MAX_PAGE = 10;
@@ -68,7 +72,7 @@ export class LaunchService {
   private readonly inFlight = new Map<string, Promise<CacheEntry<unknown>>>();
 
   constructor(
-    private readonly client: LaunchLibraryClient,
+    private readonly client: LaunchDataSource,
     private readonly cache: CacheProvider,
     private readonly now: () => number = Date.now,
   ) {}
@@ -136,7 +140,7 @@ export class LaunchService {
 
     if (cached) {
       this.dedupe(key, fetcher).catch((error: unknown) => {
-        console.warn(`Revalidação de ${key} falhou, servindo dado antigo:`, String(error));
+        logger.warn({ key, err: error }, 'Revalidação falhou, servindo dado antigo');
       });
       return cached;
     }

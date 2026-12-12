@@ -3,6 +3,9 @@ import { z } from 'zod';
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3333),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  /** Origens liberadas no CORS, separadas por vírgula. "*" libera todas (API pública só de leitura). */
+  CORS_ORIGIN: z.string().default('*'),
   LL2_BASE_URL: z.url().default('https://ll.thespacedevs.com/2.3.0'),
   LL2_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
   /** Teto local de chamadas à LL2 por hora (o limite real é 15; deixamos folga). */

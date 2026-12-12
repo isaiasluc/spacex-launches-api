@@ -15,5 +15,5 @@
     "sourceMap": true,
     "types": ["node"]
   },
-  "include": ["src", "eslint.config.mjs"]
+  "include": ["src", "tests", "eslint.config.mjs", "vitest.config.ts"]
 }

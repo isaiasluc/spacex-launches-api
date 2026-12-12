@@ -7,6 +7,7 @@ import { createRedisClient, RedisCache } from './cache/redis.cache';
 import { LaunchLibraryClient } from './clients/launch-library/launch-library.client';
 import { RequestBudget } from './clients/launch-library/request-budget';
 import { env } from './config/env';
+import { logger } from './lib/logger';
 import { LaunchService } from './services/launch.service';
 
 // Composição das dependências: o único lugar que conhece as implementações concretas.
@@ -25,13 +26,13 @@ const launchService = new LaunchService(client, cache);
 const app = createApp({ launchService });
 
 const server = app.listen(env.PORT, () => {
-  console.log(
+  logger.info(
     `API rodando em http://localhost:${env.PORT} (${env.NODE_ENV}, cache: ${redis ? 'redis + memória' : 'memória'})`,
   );
 });
 
 function shutdown(signal: string): void {
-  console.log(`${signal} recebido, encerrando...`);
+  logger.info(`${signal} recebido, encerrando...`);
   server.close(() => {
     void (redis?.quit() ?? Promise.resolve()).finally(() => process.exit(0));
   });

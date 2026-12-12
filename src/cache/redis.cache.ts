@@ -1,4 +1,5 @@
 import { Redis } from 'ioredis';
+import { logger } from '../lib/logger';
 import type { CacheProvider } from './cache-provider';
 
 export class RedisCache implements CacheProvider {
@@ -30,14 +31,12 @@ export function createRedisClient(url: string): Redis {
   let state: 'unknown' | 'up' | 'down' = 'unknown';
   redis.on('ready', () => {
     state = 'up';
-    console.log('Redis conectado');
+    logger.info('Redis conectado');
   });
   redis.on('error', (error: Error) => {
     if (state !== 'down') {
-      console.warn(
-        'Redis indisponível, usando cache em memória:',
-        error.message || (error as NodeJS.ErrnoException).code || error.name,
-      );
+      const reason = error.message || (error as NodeJS.ErrnoException).code || error.name;
+      logger.warn(`Redis indisponível, usando cache em memória: ${reason}`);
     }
     state = 'down';
   });

@@ -1,6 +1,7 @@
 import axios, { type AxiosInstance } from 'axios';
 import { LaunchLibraryError, LaunchLibraryRateLimitError } from '../../errors/launch-library.error';
 import { type LL2Launch, ll2LaunchSchema, ll2PaginatedSchema } from './ll2.schemas';
+import { logger } from '../../lib/logger';
 import type { RequestBudget } from './request-budget';
 
 /** id da SpaceX na LL2. Filtrar por id é mais estável que por nome. */
@@ -98,7 +99,7 @@ export class LaunchLibraryClient {
       if (parsed.success) {
         launches.push(parsed.data);
       } else {
-        console.warn('Lançamento ignorado por formato inválido', parsed.error.issues);
+        logger.warn({ issues: parsed.error.issues }, 'Lançamento ignorado por formato inválido');
       }
     }
 
