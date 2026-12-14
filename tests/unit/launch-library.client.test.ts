@@ -21,11 +21,17 @@ describe('LaunchLibraryClient', () => {
   beforeAll(() => nock.disableNetConnect());
   afterEach(() => nock.cleanAll());
 
-  it('busca a lista filtrando SpaceX, com paginação e mode=detailed', async () => {
+  it('busca a lista filtrando SpaceX, paginada, detailed e sem os recentes', async () => {
     const launch = makeLL2Launch();
     const scope = nock(BASE)
       .get('/2.3.0/launches/upcoming/')
-      .query({ lsp__id: '121', limit: '20', offset: '20', mode: 'detailed' })
+      .query({
+        lsp__id: '121',
+        limit: '20',
+        offset: '20',
+        mode: 'detailed',
+        hide_recent_previous: 'true',
+      })
       .reply(200, makeLL2Page([launch], 137));
 
     const result = await createClient().getUpcoming(page);

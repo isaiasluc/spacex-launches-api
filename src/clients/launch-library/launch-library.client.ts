@@ -41,7 +41,9 @@ export class LaunchLibraryClient {
   }
 
   getUpcoming(page: PageParams): Promise<LL2Page> {
-    return this.fetchLaunches('/launches/upcoming/', page);
+    // Sem hide_recent_previous, a LL2 mantém em "upcoming" os lançamentos das últimas 24 h
+    // (inclusive os já concluídos), e o "próximo lançamento" apareceria com data no passado.
+    return this.fetchLaunches('/launches/upcoming/', page, { hide_recent_previous: 'true' });
   }
 
   getPast(page: PageParams): Promise<LL2Page> {
@@ -73,12 +75,17 @@ export class LaunchLibraryClient {
     return parsed.data.launch_service_provider?.id === SPACEX_LSP_ID ? parsed.data : null;
   }
 
-  private async fetchLaunches(path: string, { limit, offset }: PageParams): Promise<LL2Page> {
+  private async fetchLaunches(
+    path: string,
+    { limit, offset }: PageParams,
+    extraParams: Record<string, string> = {},
+  ): Promise<LL2Page> {
     const data = await this.request(path, {
       lsp__id: SPACEX_LSP_ID,
       limit,
       offset,
       mode: 'detailed',
+      ...extraParams,
     });
 
     const page = ll2PaginatedSchema.safeParse(data);
