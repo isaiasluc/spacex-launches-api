@@ -274,6 +274,10 @@ healthcheck em `/health` antes de colocar a versão nova no ar, reinício autom�
 **App Sleeping** (a API dorme após ~10 min sem tráfego e acorda na próxima requisição; o cache continua no Redis,
 que fica sempre ligado). O Redis é o do próprio Railway, no mesmo projeto.
 
+Para a API conseguir dormir, ela não pode mandar nada para fora durante a ociosidade, e uma conexão
+aberta com o Redis manda um keepalive TCP a cada 30 s. Por isso o `RedisCache` conecta sob demanda e
+fecha a conexão após 2 min sem uso; na próxima requisição ele reconecta (poucos ms na rede privada).
+
 O push na `main` faz o deploy do código, mas **não** aplica o `.railway/railway.ts`. Depois de mudar esse arquivo:
 
 ```bash

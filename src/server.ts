@@ -12,8 +12,9 @@ import { LaunchService } from './services/launch.service';
 
 // Composição das dependências: o único lugar que conhece as implementações concretas.
 const redis: Redis | undefined = env.REDIS_URL ? createRedisClient(env.REDIS_URL) : undefined;
-const cache: CacheProvider = redis
-  ? new FallbackCache(new RedisCache(redis), new MemoryCache())
+const redisCache = redis ? new RedisCache(redis) : undefined;
+const cache: CacheProvider = redisCache
+  ? new FallbackCache(redisCache, new MemoryCache())
   : new MemoryCache();
 
 const client = new LaunchLibraryClient({
@@ -34,7 +35,7 @@ const server = app.listen(env.PORT, () => {
 function shutdown(signal: string): void {
   logger.info(`${signal} recebido, encerrando...`);
   server.close(() => {
-    void (redis?.quit() ?? Promise.resolve()).finally(() => process.exit(0));
+    void (redisCache?.close() ?? Promise.resolve()).finally(() => process.exit(0));
   });
 }
 
