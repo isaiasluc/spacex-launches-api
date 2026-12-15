@@ -15,7 +15,8 @@ export default defineRailway(() => {
       // Railway e fica gravado como null; declarar o tipo deixaria o plan sempre com uma diferença.
       restartPolicyMaxRetries: 5,
       // App Sleeping: desliga o container depois de ~10 min sem tráfego e religa na próxima requisição.
-      // O cache sobrevive no Redis, que continua sempre ligado.
+      // O cache sobrevive no Redis, que continua sempre ligado. Para a API conseguir dormir, o
+      // RedisCache fecha a conexão ociosa (o keepalive TCP contaria como tráfego de saída).
       sleepApplication: true,
     },
   });
