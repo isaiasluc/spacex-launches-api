@@ -269,8 +269,17 @@ Com o dado vencido, a resposta sai na hora com o valor antigo e a atualização 
 
 ## Deploy
 
-No **Railway**, configurado pelo `railway.json`: build pelo `Dockerfile`, healthcheck em `/health` antes de colocar
-a versão nova no ar e reinício automático se o processo cair. O Redis é o do próprio Railway, no mesmo projeto.
+No **Railway**, configurado por Infrastructure as Code em `.railway/railway.ts`: build pelo `Dockerfile`,
+healthcheck em `/health` antes de colocar a versão nova no ar, reinício automático se o processo cair e
+**App Sleeping** (a API dorme após ~10 min sem tráfego e acorda na próxima requisição; o cache continua no Redis,
+que fica sempre ligado). O Redis é o do próprio Railway, no mesmo projeto.
+
+O push na `main` faz o deploy do código, mas **não** aplica o `.railway/railway.ts`. Depois de mudar esse arquivo:
+
+```bash
+railway config plan    # mostra o que vai mudar no Railway
+railway config apply   # aplica
+```
 
 | Variável no Railway | Valor                                                                    |
 | ------------------- | ------------------------------------------------------------------------ |
