@@ -21,3 +21,53 @@ jobs:
       - run: npm run format:check
       - run: npm test
       - run: npm run build
+
+  # Aplica o .railway/railway.ts no Railway quando ele muda na main (o push sozinho só faz deploy do código).
+  railway-config:
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Nunca dois applies ao mesmo tempo; o segundo espera o primeiro terminar.
+    concurrency:
+      group: railway-config-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verifica se .railway/ mudou neste push
+        id: changes
+        run: |
+          # Se o diff falhar (ex.: force push sem o commit anterior), aplica mesmo assim: o apply é idempotente.
+          if git diff --quiet "${{ github.event.before }}" "${{ github.sha }}" -- .railway; then
+            echo "railway=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "railway=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.changes.outputs.railway == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # O SDK `railway` (devDependency) é o que avalia o railway.ts.
+      - if: steps.changes.outputs.railway == 'true'
+        run: npm ci
+
+      - if: steps.changes.outputs.railway == 'true'
+        run: npm install -g @railway/cli@5.71.0
+
+      - name: railway config plan
+        if: steps.changes.outputs.railway == 'true'
+        run: railway config plan
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+
+      # Sem --confirm-destructive: se o plano apagar algo (serviço, volume...), o Railway recusa e o job falha.
+      - name: railway config apply
+        if: steps.changes.outputs.railway == 'true'
+        run: railway config apply --yes
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
