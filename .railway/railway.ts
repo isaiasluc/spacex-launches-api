@@ -32,7 +32,7 @@ export default defineRailway(() => {
   // Cron que mantém as páginas da LL2 frescas no Redis, para a API quase não precisar chamar a LL2.
   // Roda, grava e encerra; não serve HTTP, por isso não tem healthcheck nem domínio.
   // Variáveis (configuradas no painel, porque variables.managed é false): REDIS_URL e NODE_ENV,
-  // as mesmas da API. Ver docs/decisoes-sync-ll2.md.
+  // as mesmas da API.
   const spacexLaunchesSync = service('spacex-launches-sync', {
     source,
     build,

@@ -1,7 +1,7 @@
 /**
  * Cron de sincronização com a LL2 (serviço separado no Railway, a cada SYNC_INTERVAL_MINUTES).
  * Mantém no Redis todas as páginas que a API serve, frescas antes de alguém pedir, para a API
- * quase não precisar chamar a LL2. Roda, grava e encerra. Ver docs/decisoes-sync-ll2.md.
+ * quase não precisar chamar a LL2. Roda, grava e encerra.
  *
  *   npm run build && node dist/jobs/sync-launches.js
  */
