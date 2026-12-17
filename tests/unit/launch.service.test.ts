@@ -88,6 +88,46 @@ describe('LaunchService', () => {
       expect(result.meta.stale).toBe(true);
     });
 
+    it('mantém as páginas 2+ de upcoming frescas por 3 h', async () => {
+      await service.list('upcoming', 2);
+
+      now += 179 * MINUTE;
+      expect((await service.list('upcoming', 2)).meta.stale).toBe(false);
+
+      now += 2 * MINUTE;
+      expect((await service.list('upcoming', 2)).meta.stale).toBe(true);
+      await flush();
+      expect(source.getUpcoming).toHaveBeenCalledTimes(2);
+    });
+
+    it('responde vazio sem chamar a LL2 para página além do total', async () => {
+      source.getUpcoming.mockResolvedValue(makePage(20, 135));
+      await service.list('upcoming', 1);
+
+      const result = await service.list('upcoming', 8);
+
+      expect(source.getUpcoming).toHaveBeenCalledTimes(1);
+      expect(result.data).toEqual([]);
+      expect(result.meta).toMatchObject({ page: 8, total: 135, hasMore: false, stale: false });
+    });
+
+    it('busca na LL2 a última página com itens, mesmo sabendo o total', async () => {
+      source.getUpcoming.mockResolvedValue(makePage(20, 135));
+      await service.list('upcoming', 1);
+
+      await service.list('upcoming', 7);
+
+      expect(source.getUpcoming).toHaveBeenLastCalledWith({ limit: 20, offset: 120 });
+    });
+
+    it('sem a página 1 em cache, busca a página pedida na LL2', async () => {
+      source.getUpcoming.mockResolvedValue(makePage(0, 135));
+
+      await service.list('upcoming', 8);
+
+      expect(source.getUpcoming).toHaveBeenCalledWith({ limit: 20, offset: 140 });
+    });
+
     it('propaga o erro quando não há nada em cache', async () => {
       source.getUpcoming.mockRejectedValue(new LaunchLibraryRateLimitError(60));
 

@@ -8,29 +8,22 @@ import type { CacheProvider } from '../cache/cache-provider';
 import type { CacheMetaDTO, LaunchDetailDTO, LaunchSummaryDTO } from '../dtos/launch.dto';
 import { NotFoundError } from '../errors/app.error';
 import { toLaunchDetail, toLaunchSummary } from '../mappers/launch.mapper';
+import {
+  freshTtlSeconds,
+  isPastTotal,
+  type LaunchListType,
+  pageKey,
+  PAGE_SIZE,
+} from './launch-pages';
 
-export type LaunchListType = 'upcoming' | 'past';
+export type { LaunchListType } from './launch-pages';
 
 /** O service depende só destes métodos do client (facilita trocar por um fake nos testes). */
 export type LaunchDataSource = Pick<LaunchLibraryClient, 'getUpcoming' | 'getPast' | 'getById'>;
 
-export const PAGE_SIZE = 20;
-export const MAX_PAGE = 10;
-
 const MINUTE = 60;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
+const DAY = 24 * 60 * MINUTE;
 
-/**
- * TTL "lógico" (frescor) por tipo de página, pensando no limite de 15 req/h da LL2:
- * - upcoming p1 muda mais (datas/status): 15 min  -> 4 req/h
- * - past p1 só muda quando há lançamento:   30 min  -> 2 req/h
- * - páginas mais fundas mudam pouco (past é histórico).
- */
-const FRESH_TTL_SECONDS: Record<LaunchListType, { firstPage: number; otherPages: number }> = {
-  upcoming: { firstPage: 15 * MINUTE, otherPages: 1 * HOUR },
-  past: { firstPage: 30 * MINUTE, otherPages: 1 * DAY },
-};
 /** Detalhe buscado direto por id (lançamento fora das páginas em cache). */
 const DETAIL_FRESH_TTL_SECONDS = 30 * MINUTE;
 /**
@@ -63,7 +56,6 @@ export interface LaunchDetailResponse {
   meta: CacheMetaDTO;
 }
 
-const pageKey = (type: LaunchListType, page: number) => `launches:${type}:page:${page}`;
 const detailKey = (id: string) => `launch:${id}`;
 const notFoundKey = (id: string) => `launch:${id}:not-found`;
 
@@ -78,8 +70,10 @@ export class LaunchService {
   ) {}
 
   async list(type: LaunchListType, page: number): Promise<LaunchPage> {
-    const freshTtl =
-      page === 1 ? FRESH_TTL_SECONDS[type].firstPage : FRESH_TTL_SECONDS[type].otherPages;
+    const beyondTotal = await this.emptyPageBeyondTotal(type, page);
+    if (beyondTotal) return beyondTotal;
+
+    const freshTtl = freshTtlSeconds(type, page);
     const entry = await this.getWithSwr(pageKey(type, page), freshTtl, () =>
       this.fetchPage(type, page, freshTtl),
     );
@@ -93,6 +87,31 @@ export class LaunchService {
         total,
         hasMore: page * PAGE_SIZE < total,
         ...this.cacheMeta(entry),
+      },
+    };
+  }
+
+  /**
+   * Página depois do último lançamento (ex.: upcoming p8 com 135 lançamentos): responde vazia
+   * usando o total guardado com a página 1, sem gastar uma chamada à LL2 para receber uma lista vazia.
+   */
+  private async emptyPageBeyondTotal(
+    type: LaunchListType,
+    page: number,
+  ): Promise<LaunchPage | undefined> {
+    if (page === 1) return undefined;
+
+    const first = await this.cache.get<CacheEntry<CachedPage>>(pageKey(type, 1));
+    if (!first || !isPastTotal(page, first.data.total)) return undefined;
+
+    return {
+      data: [],
+      meta: {
+        page,
+        pageSize: PAGE_SIZE,
+        total: first.data.total,
+        hasMore: false,
+        ...this.cacheMeta(first),
       },
     };
   }

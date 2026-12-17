@@ -1,5 +1,5 @@
 import { ERROR_CODES } from '../errors/error-code';
-import { MAX_PAGE, PAGE_SIZE } from '../services/launch.service';
+import { MAX_PAGE, PAGE_SIZE } from '../services/launch-pages';
 
 /**
  * Especificação OpenAPI 3.1 da API, escrita à mão em TypeScript.
