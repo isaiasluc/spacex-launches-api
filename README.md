@@ -1,10 +1,5 @@
 # spacex-launches-api
 
-| `LL2_SYNC_TIMEOUT_MS` | `30000` | Cron: timeout das chamadas à LL2 |
-| `SYNC_MAX_CALLS_PER_RUN` | `4` | Cron: teto de chamadas à LL2 por execução |
-| `SYNC_RESERVED_FOR_API` | `4` | Cron: chamadas por hora deixadas para a API |
-| `SYNC_INTERVAL_MINUTES` | `15` | Cron: intervalo entre execuções (igual ao agendamento no Railway) |
-
 ![CI](../../actions/workflows/ci.yml/badge.svg)
 
 API em **Node.js + TypeScript + Express** que consome a [Launch Library 2](https://thespacedevs.com/llapi) (LL2) e expõe os lançamentos da **SpaceX**: próximos, passados (com paginação) e o detalhe de cada lançamento.
@@ -64,18 +59,22 @@ npm run dev
 
 Validadas com **zod** na inicialização: se algo estiver errado, a API nem sobe e mostra o erro.
 
-| Variável                    | Padrão                              | Descrição                                              |
-| --------------------------- | ----------------------------------- | ------------------------------------------------------ |
-| `PORT`                      | `3333`                              | Porta HTTP                                             |
-| `NODE_ENV`                  | `development`                       | `development`, `test` ou `production`                  |
-| `LOG_LEVEL`                 | `info`                              | Nível de log do pino                                   |
-| `CORS_ORIGIN`               | `*`                                 | Origens liberadas, separadas por vírgula               |
-| `LL2_BASE_URL`              | `https://ll.thespacedevs.com/2.3.0` | URL base da Launch Library 2                           |
-| `LL2_TIMEOUT_MS`            | `15000`                             | Timeout das chamadas à LL2                             |
-| `LL2_MAX_REQUESTS_PER_HOUR` | `14`                                | Teto local de chamadas à LL2 (o limite real é 15)      |
-| `LL2_MAX_CONCURRENCY`       | `2`                                 | Chamadas simultâneas à LL2                             |
-| `LL2_MAX_QUEUED`            | `4`                                 | Chamadas que esperam na fila; além disso, responde 503 |
-| `REDIS_URL`                 | _(vazio)_                           | Opcional. Sem ele, o cache fica só em memória          |
+| Variável                    | Padrão                              | Descrição                                                                  |
+| --------------------------- | ----------------------------------- | -------------------------------------------------------------------------- |
+| `PORT`                      | `3333`                              | Porta HTTP                                                                 |
+| `NODE_ENV`                  | `development`                       | `development`, `test` ou `production`                                      |
+| `LOG_LEVEL`                 | `info`                              | Nível de log do pino                                                       |
+| `CORS_ORIGIN`               | `*`                                 | Origens liberadas, separadas por vírgula                                   |
+| `LL2_BASE_URL`              | `https://ll.thespacedevs.com/2.3.0` | URL base da Launch Library 2                                               |
+| `LL2_TIMEOUT_MS`            | `15000`                             | Timeout das chamadas à LL2                                                 |
+| `LL2_MAX_REQUESTS_PER_HOUR` | `14`                                | Teto local de chamadas à LL2 (o limite real é 15)                          |
+| `LL2_MAX_CONCURRENCY`       | `2`                                 | Chamadas simultâneas à LL2                                                 |
+| `LL2_MAX_QUEUED`            | `4`                                 | Chamadas que esperam na fila; além disso, responde 503                     |
+| `LL2_SYNC_TIMEOUT_MS`       | `30000`                             | Cron: timeout das chamadas à LL2                                           |
+| `SYNC_MAX_CALLS_PER_RUN`    | `4`                                 | Cron: teto de chamadas à LL2 por execução                                  |
+| `SYNC_RESERVED_FOR_API`     | `4`                                 | Cron: chamadas por hora deixadas para a API                                |
+| `SYNC_INTERVAL_MINUTES`     | `15`                                | Cron: intervalo entre execuções (igual ao agendamento no Railway)          |
+| `REDIS_URL`                 | _(vazio)_                           | Opcional na API (sem ele, o cache fica só em memória); obrigatório no cron |
 
 ## Endpoints
 
@@ -200,11 +199,13 @@ O `code` é estável e é por ele que o cliente decide o que mostrar; a `message
 
 ## Arquitetura
 
-Arquitetura em camadas, com injeção de dependências manual (o `server.ts` é o único lugar que monta as implementações concretas):
+Arquitetura em camadas, com injeção de dependências manual (o `container.ts` é o único lugar que monta as implementações concretas, usado pela API e pelo cron):
 
 ```
 routes → controller → service → cache (Redis | memória)
                               ↘ client da LL2 (axios) → mapper → DTO
+
+cron (jobs/) ────────→ service.refreshPage → mesmo cache e mesmo orçamento
 ```
 
 ```
@@ -214,15 +215,17 @@ src/
   controllers/   validação de entrada (zod) e resposta HTTP
   services/      regra de negócio: cache, SWR, paginação, detalhe
   clients/       LaunchLibraryClient (axios), schemas zod da LL2, orçamento de chamadas
-  cache/         CacheProvider (interface), MemoryCache, RedisCache, FallbackCache
+  cache/         CacheProvider (interface), MemoryCache, RedisCache, FallbackCache, conexão Redis sob demanda
   mappers/       LL2 → DTOs da API
   dtos/          contrato com o front
   docs/          especificação OpenAPI (servida em /docs)
   errors/        códigos de erro, AppError, NotFoundError, erros da LL2
   middlewares/   request logger (pino-http) e error handler
-  lib/           logger (pino)
+  jobs/          cron de sincronização: plano, execução e trava no Redis
+  lib/           logger (pino) e limitador de concorrência
+  container.ts   composição das dependências (API e cron)
   app.ts         monta o Express (recebe as dependências)
-  server.ts      composição + listen + graceful shutdown
+  server.ts      listen + graceful shutdown
 ```
 
 ## Decisões técnicas
@@ -242,16 +245,20 @@ Com o dado vencido, a resposta sai na hora com o valor antigo e a atualização 
 | ----------------- | ------- | --------------------------------------------- |
 | upcoming, pág. 1  | 15 min  | Datas e status mudam com frequência (4 req/h) |
 | past, pág. 1      | 30 min  | Só muda quando há lançamento (2 req/h)        |
-| upcoming, pág. 2+ | 1 h     | Muda pouco                                    |
+| upcoming, pág. 2+ | 3 h     | Muda pouco (o cron mantém em dia)             |
 | past, pág. 2+     | 24 h    | Histórico                                     |
 
-**Orçamento de chamadas.** Um `RequestBudget` (janela deslizante de 1 hora) limita as chamadas à LL2 a 14 por hora. Se ele estourar, ou se a LL2 responder 429, o client para de chamar (respeitando o `Retry-After`) e o service serve o cache. É melhor recusar localmente do que tomar 429.
+**Cron de sincronização.** Um serviço separado (`src/jobs/sync-launches.ts`) roda a cada 15 min, renova as páginas que vão vencer antes da próxima execução e busca as que faltam, em ordem de prioridade (página 1 de upcoming e de past primeiro). Assim quase toda requisição sai do cache e a API raramente espera a LL2. Ele faz no máximo 4 chamadas por execução, usa timeout de 30 s (ninguém está esperando a resposta) e uma trava no Redis impede duas execuções ao mesmo tempo.
+
+**Orçamento de chamadas compartilhado.** Um `RequestBudget` (janela deslizante de 1 hora) limita as chamadas à LL2 a 14 por hora. Com Redis, a contagem fica num sorted set atualizado por scripts Lua, então API e cron dividem o mesmo limite; o cron para em 10/h, deixando 4 para a API. Se o orçamento estourar, ou se a LL2 responder 429, o client para de chamar (respeitando o `Retry-After`) e o service serve o cache. É melhor recusar localmente do que tomar 429.
+
+**Limite de chamadas simultâneas.** No `mode=detailed`, várias páginas pedidas em paralelo dividem a banda e todas ficam lentas (foi assim que uma passou dos 15 s de timeout). Por isso cada processo faz no máximo 2 chamadas à LL2 ao mesmo tempo, com fila de 4; acima disso responde 503 na hora, em vez de deixar a requisição pendurada.
 
 **Deduplicação de chamadas simultâneas.** Se várias requisições chegam com o cache vazio, só uma chama a LL2 e as outras aguardam a mesma promise. Isso evita queimar o orçamento num pico de acesso.
 
 **`mode=detailed` e detalhe sem chamada extra.** As listas são buscadas no modo detalhado. Ao cachear uma página, cada lançamento também é salvo em `launch:{id}`, então o `GET /launches/:id` sai do cache. Se o id não está em cache (por exemplo, um link direto para um item da página 3 após um restart), a API busca o detalhe na LL2 (1 chamada) e guarda. Um id inexistente fica 10 minutos num cache de 404.
 
-**Paginação sob demanda.** `?page=N` vira `offset=(N-1)*20` na LL2, com até 10 páginas. Cada página é cacheada separadamente. A alternativa, buscar 100 itens de uma vez e paginar localmente, foi descartada porque no `mode=detailed` isso dá cerca de 4 MB e de 10 a 15 s por chamada.
+**Paginação sob demanda.** `?page=N` vira `offset=(N-1)*20` na LL2, com até 10 páginas. Cada página é cacheada separadamente. Uma página além do total (que vem na página 1 em cache) responde vazia sem chamar a LL2. A alternativa, buscar 100 itens de uma vez e paginar localmente, foi descartada porque no `mode=detailed` isso dá cerca de 4 MB e de 10 a 15 s por chamada.
 
 **DTO próprio.** O front não depende do formato da LL2. O mapper normaliza o que vem "sujo": `failreason: ""` vira `null`, e o serial `"Unknown F9"` de placeholder também vira `null`.
 
@@ -283,16 +290,19 @@ healthcheck em `/health` antes de colocar a versão nova no ar, reinício autom�
 **App Sleeping** (a API dorme após ~10 min sem tráfego e acorda na próxima requisição; o cache continua no Redis,
 que fica sempre ligado). O Redis é o do próprio Railway, no mesmo projeto.
 
+O cron é um segundo serviço, `spacex-launches-sync`, com a mesma imagem: roda `node dist/jobs/sync-launches.js` a cada 15 min (`cronSchedule: */15 * * * *`, em UTC), grava no Redis e encerra. Não tem healthcheck nem reinício automático: se uma execução falhar, a seguinte tenta de novo.
+
 Para a API conseguir dormir, ela não pode mandar nada para fora durante a ociosidade, e uma conexão
 aberta com o Redis manda um keepalive TCP a cada 30 s. Por isso o `RedisCache` conecta sob demanda e
 fecha a conexão após 2 min sem uso; na próxima requisição ele reconecta (poucos ms na rede privada).
 
-O push na `main` faz o deploy do código, mas **não** aplica o `.railway/railway.ts`. Depois de mudar esse arquivo:
+O push na `main` faz o deploy do código, e o CI aplica o `.railway/railway.ts` quando ele muda. Para conferir antes:
 
 ```bash
 railway config plan    # mostra o que vai mudar no Railway
-railway config apply   # aplica
 ```
+
+As variáveis não são gerenciadas pelo IaC (`variables.managed: false`); ficam no painel ou no `railway variables`.
 
 | Variável no Railway | Valor                                                                    |
 | ------------------- | ------------------------------------------------------------------------ |
@@ -300,6 +310,8 @@ railway config apply   # aplica
 | `REDIS_URL`         | `${{Redis.REDIS_URL}}` (referência ao serviço Redis, sem copiar a senha) |
 | `CORS_ORIGIN`       | `https://spacex-launches-web-alpha.vercel.app`                           |
 | `LOG_LEVEL`         | `info`                                                                   |
+
+No `spacex-launches-sync`, só `NODE_ENV=production` e `REDIS_URL=${{Redis.REDIS_URL}}`; o resto usa os padrões.
 
 O `PORT` é injetado pelo Railway. O cliente Redis usa `family: 0` porque a rede privada do Railway
 (`redis.railway.internal`) pode responder só em IPv6, e o ioredis tenta só IPv4 por padrão.
