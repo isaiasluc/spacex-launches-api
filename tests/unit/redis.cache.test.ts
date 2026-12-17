@@ -1,6 +1,7 @@
 import type { Redis } from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RedisCache } from '../../src/cache/redis.cache';
+import { RedisConnection } from '../../src/cache/redis-connection';
 
 const IDLE_MS = 1000;
 const CONNECT_WAIT_MS = 100;
@@ -36,16 +37,16 @@ class FakeRedis {
   });
 }
 
-function setup(): { fake: FakeRedis; cache: RedisCache } {
+function setup(): { fake: FakeRedis; cache: RedisCache; connection: RedisConnection } {
   const fake = new FakeRedis();
-  const cache = new RedisCache(fake as unknown as Redis, {
+  const connection = new RedisConnection(fake as unknown as Redis, {
     idleTimeoutMs: IDLE_MS,
     connectWaitMs: CONNECT_WAIT_MS,
   });
-  return { fake, cache };
+  return { fake, cache: new RedisCache(connection), connection };
 }
 
-describe('RedisCache', () => {
+describe('RedisCache e RedisConnection', () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -137,19 +138,19 @@ describe('RedisCache', () => {
   });
 
   it('close() encerra a conexão e cancela o fechamento agendado', async () => {
-    const { fake, cache } = setup();
+    const { fake, cache, connection } = setup();
     await cache.get('key');
 
-    await cache.close();
+    await connection.close();
     await vi.advanceTimersByTimeAsync(IDLE_MS);
 
     expect(fake.quit).toHaveBeenCalledTimes(1);
   });
 
   it('close() não faz nada se a conexão nunca foi aberta', async () => {
-    const { fake, cache } = setup();
+    const { fake, connection } = setup();
 
-    await cache.close();
+    await connection.close();
 
     expect(fake.quit).not.toHaveBeenCalled();
     expect(fake.disconnect).not.toHaveBeenCalled();

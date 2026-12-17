@@ -261,9 +261,10 @@ Com o dado vencido, a resposta sai na hora com o valor antigo e a atualização 
 
 ## Testes e qualidade
 
-- **Vitest**, com 54 testes:
-  - **unitários:** mapper (inclusive contra respostas reais da LL2 salvas em `tests/fixtures`), caches, orçamento, client (HTTP mockado com **nock**) e service;
+- **Vitest**, com 81 testes:
+  - **unitários:** mapper (inclusive contra respostas reais da LL2 salvas em `tests/fixtures`), caches, orçamento, fila de chamadas, client (HTTP mockado com **nock**) e service;
   - **de rota:** com **supertest**;
+  - **com Redis real:** o orçamento compartilhado usa scripts Lua, então é testado contra um Redis de verdade. Esses testes só rodam com `REDIS_TEST_URL` (no CI, com um Redis descartável). Localmente: `docker run --rm -d -p 6380:6379 redis:7-alpine` e `REDIS_TEST_URL=redis://localhost:6380 npm test`;
   - **da documentação:** a spec OpenAPI é validada com o swagger-parser e precisa cobrir todas as rotas.
 - O service recebe um client falso por injeção de dependência, sem mock de módulo.
 - **CI no GitHub Actions** a cada push: lint, typecheck, format, testes e build.

@@ -140,8 +140,8 @@ export class LaunchLibraryClient {
   }
 
   private async send(path: string, params: Record<string, string | number>): Promise<unknown> {
-    if (!this.budget.tryConsume()) {
-      throw new LaunchLibraryRateLimitError(this.budget.retryAfterSeconds());
+    if (!(await this.budget.tryConsume())) {
+      throw new LaunchLibraryRateLimitError(await this.budget.retryAfterSeconds());
     }
 
     try {
@@ -150,7 +150,7 @@ export class LaunchLibraryClient {
     } catch (error) {
       const mapped = toLaunchLibraryError(error);
       if (mapped instanceof LaunchLibraryRateLimitError) {
-        this.budget.blockFor(mapped.retryAfterSeconds ?? DEFAULT_BLOCK_SECONDS);
+        await this.budget.blockFor(mapped.retryAfterSeconds ?? DEFAULT_BLOCK_SECONDS);
       }
       throw mapped;
     }
