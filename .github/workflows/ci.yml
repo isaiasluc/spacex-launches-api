@@ -7,6 +7,17 @@ on:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    # Redis descartável para os testes que dependem de scripts Lua (orçamento de chamadas à LL2).
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
 
@@ -20,6 +31,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run format:check
       - run: npm test
+        env:
+          REDIS_TEST_URL: redis://localhost:6379
       - run: npm run build
 
   # Aplica o .railway/railway.ts no Railway quando ele muda na main (o push sozinho só faz deploy do código).

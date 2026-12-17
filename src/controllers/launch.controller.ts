@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { MAX_PAGE } from '../services/launch-pages';
 import type { LaunchListType, LaunchService } from '../services/launch.service';
-import { MAX_PAGE } from '../services/launch.service';
 
 const listQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(MAX_PAGE).default(1),

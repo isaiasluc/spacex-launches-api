@@ -1,8 +1,10 @@
 import nock from 'nock';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { LaunchLibraryClient } from '../../src/clients/launch-library/launch-library.client';
-import { RequestBudget } from '../../src/clients/launch-library/request-budget';
+import { MemoryRequestBudget } from '../../src/clients/launch-library/request-budget';
+import { ConcurrencyLimiter } from '../../src/lib/concurrency-limiter';
 import {
+  LaunchLibraryBusyError,
   LaunchLibraryError,
   LaunchLibraryRateLimitError,
 } from '../../src/errors/launch-library.error';
@@ -11,8 +13,11 @@ import { makeLL2Launch, makeLL2Page } from '../factories/ll2-launch.factory';
 const BASE = 'https://ll.test';
 const page = { limit: 20, offset: 20 };
 
-function createClient(budget = new RequestBudget(10)) {
-  return new LaunchLibraryClient({ baseURL: `${BASE}/2.3.0`, timeoutMs: 1_000, budget });
+function createClient(
+  budget = new MemoryRequestBudget(10),
+  limiter = new ConcurrencyLimiter(2, 4),
+) {
+  return new LaunchLibraryClient({ baseURL: `${BASE}/2.3.0`, timeoutMs: 1_000, budget, limiter });
 }
 
 const ll2 = () => nock(BASE).get(/\/2\.3\.0\/launches\/.*/);
@@ -70,7 +75,7 @@ describe('LaunchLibraryClient', () => {
   });
 
   it('traduz 429 em LaunchLibraryRateLimitError e bloqueia novas chamadas', async () => {
-    const budget = new RequestBudget(10);
+    const budget = new MemoryRequestBudget(10);
     const client = createClient(budget);
     ll2().query(true).reply(429, {}, { 'Retry-After': '120' });
 
@@ -83,12 +88,29 @@ describe('LaunchLibraryClient', () => {
   });
 
   it('não chama a LL2 quando o orçamento acabou', async () => {
-    const budget = new RequestBudget(1);
-    budget.tryConsume();
+    const budget = new MemoryRequestBudget(1);
+    await budget.tryConsume();
 
     await expect(createClient(budget).getUpcoming(page)).rejects.toBeInstanceOf(
       LaunchLibraryRateLimitError,
     );
+  });
+
+  it('com a fila cheia, recusa com LaunchLibraryBusyError sem chamar a LL2 nem gastar orçamento', async () => {
+    const budget = new MemoryRequestBudget(10);
+    const client = createClient(budget, new ConcurrencyLimiter(1, 0));
+    const scope = ll2().query(true).delay(50).reply(200, makeLL2Page([]));
+
+    const first = client.getUpcoming(page);
+    const error = await client.getUpcoming(page).catch((e: unknown) => e);
+    await first;
+
+    expect(error).toBeInstanceOf(LaunchLibraryBusyError);
+    expect((error as LaunchLibraryBusyError).retryAfterSeconds).toBe(5);
+    expect(scope.isDone()).toBe(true);
+    // Só a primeira chamada consumiu o orçamento.
+    for (let i = 0; i < 9; i++) expect(await budget.tryConsume()).toBe(true);
+    expect(await budget.tryConsume()).toBe(false);
   });
 
   it('traduz 5xx em LaunchLibraryError com o status', async () => {

@@ -29,3 +29,15 @@ export class LaunchLibraryRateLimitError extends LaunchLibraryError {
     this.name = 'LaunchLibraryRateLimitError';
   }
 }
+
+/**
+ * Já há chamadas demais à LL2 em andamento e a fila de espera está cheia.
+ * Tratado como falta de chamadas disponíveis: o service serve o cache antigo; sem cache, 503.
+ */
+export class LaunchLibraryBusyError extends LaunchLibraryRateLimitError {
+  constructor(retryAfterSeconds?: number, options?: ErrorOptions) {
+    super(retryAfterSeconds, options);
+    this.message = 'Chamadas demais à Launch Library 2 em andamento';
+    this.name = 'LaunchLibraryBusyError';
+  }
+}

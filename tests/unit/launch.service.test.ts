@@ -88,10 +88,81 @@ describe('LaunchService', () => {
       expect(result.meta.stale).toBe(true);
     });
 
+    it('mantém as páginas 2+ de upcoming frescas por 3 h', async () => {
+      await service.list('upcoming', 2);
+
+      now += 179 * MINUTE;
+      expect((await service.list('upcoming', 2)).meta.stale).toBe(false);
+
+      now += 2 * MINUTE;
+      expect((await service.list('upcoming', 2)).meta.stale).toBe(true);
+      await flush();
+      expect(source.getUpcoming).toHaveBeenCalledTimes(2);
+    });
+
+    it('responde vazio sem chamar a LL2 para página além do total', async () => {
+      source.getUpcoming.mockResolvedValue(makePage(20, 135));
+      await service.list('upcoming', 1);
+
+      const result = await service.list('upcoming', 8);
+
+      expect(source.getUpcoming).toHaveBeenCalledTimes(1);
+      expect(result.data).toEqual([]);
+      expect(result.meta).toMatchObject({ page: 8, total: 135, hasMore: false, stale: false });
+    });
+
+    it('busca na LL2 a última página com itens, mesmo sabendo o total', async () => {
+      source.getUpcoming.mockResolvedValue(makePage(20, 135));
+      await service.list('upcoming', 1);
+
+      await service.list('upcoming', 7);
+
+      expect(source.getUpcoming).toHaveBeenLastCalledWith({ limit: 20, offset: 120 });
+    });
+
+    it('sem a página 1 em cache, busca a página pedida na LL2', async () => {
+      source.getUpcoming.mockResolvedValue(makePage(0, 135));
+
+      await service.list('upcoming', 8);
+
+      expect(source.getUpcoming).toHaveBeenCalledWith({ limit: 20, offset: 140 });
+    });
+
     it('propaga o erro quando não há nada em cache', async () => {
       source.getUpcoming.mockRejectedValue(new LaunchLibraryRateLimitError(60));
 
       await expect(service.list('upcoming', 1)).rejects.toBeInstanceOf(LaunchLibraryRateLimitError);
+    });
+  });
+
+  describe('refreshPage e pageState', () => {
+    it('pageState devolve undefined para página fora do cache', async () => {
+      expect(await service.pageState('upcoming', 1)).toBeUndefined();
+    });
+
+    it('refreshPage busca na LL2 mesmo com a página fresca e regrava a validade', async () => {
+      source.getUpcoming.mockResolvedValue(makePage(20, 135));
+      await service.list('upcoming', 2);
+      now += 10 * MINUTE;
+
+      await service.refreshPage('upcoming', 2);
+
+      expect(source.getUpcoming).toHaveBeenCalledTimes(2);
+      expect(source.getUpcoming).toHaveBeenLastCalledWith({ limit: 20, offset: 20 });
+      expect(await service.pageState('upcoming', 2)).toEqual({
+        freshUntil: now + 3 * 60 * MINUTE,
+        total: 135,
+      });
+    });
+
+    it('refreshPage também guarda o detalhe de cada lançamento', async () => {
+      const page = makePage(2);
+      source.getPast.mockResolvedValue(page);
+
+      await service.refreshPage('past', 1);
+
+      await service.getById(page.launches[0]?.id ?? '');
+      expect(source.getById).not.toHaveBeenCalled();
     });
   });
 

@@ -1,5 +1,10 @@
 # spacex-launches-api
 
+| `LL2_SYNC_TIMEOUT_MS` | `30000` | Cron: timeout das chamadas à LL2 |
+| `SYNC_MAX_CALLS_PER_RUN` | `4` | Cron: teto de chamadas à LL2 por execução |
+| `SYNC_RESERVED_FOR_API` | `4` | Cron: chamadas por hora deixadas para a API |
+| `SYNC_INTERVAL_MINUTES` | `15` | Cron: intervalo entre execuções (igual ao agendamento no Railway) |
+
 ![CI](../../actions/workflows/ci.yml/badge.svg)
 
 API em **Node.js + TypeScript + Express** que consome a [Launch Library 2](https://thespacedevs.com/llapi) (LL2) e expõe os lançamentos da **SpaceX**: próximos, passados (com paginação) e o detalhe de cada lançamento.
@@ -43,31 +48,34 @@ npm run dev
 
 ### Scripts
 
-| Script                  | O que faz                         |
-| ----------------------- | --------------------------------- |
-| `npm run dev`           | Sobe em modo watch com `tsx`      |
-| `npm run build`         | Compila para `dist/`              |
-| `npm start`             | Roda o build compilado            |
-| `npm test`              | Roda os testes (Vitest)           |
-| `npm run test:coverage` | Testes com relatório de cobertura |
-| `npm run lint`          | ESLint                            |
-| `npm run typecheck`     | Checa tipos sem gerar arquivos    |
-| `npm run format`        | Prettier                          |
+| Script                  | O que faz                                                               |
+| ----------------------- | ----------------------------------------------------------------------- |
+| `npm run dev`           | Sobe em modo watch com `tsx`                                            |
+| `npm run build`         | Compila para `dist/`                                                    |
+| `npm start`             | Roda o build compilado                                                  |
+| `npm run sync`          | Roda uma vez o cron de sincronização com a LL2 (precisa de `REDIS_URL`) |
+| `npm test`              | Roda os testes (Vitest)                                                 |
+| `npm run test:coverage` | Testes com relatório de cobertura                                       |
+| `npm run lint`          | ESLint                                                                  |
+| `npm run typecheck`     | Checa tipos sem gerar arquivos                                          |
+| `npm run format`        | Prettier                                                                |
 
 ## Variáveis de ambiente
 
 Validadas com **zod** na inicialização: se algo estiver errado, a API nem sobe e mostra o erro.
 
-| Variável                    | Padrão                              | Descrição                                         |
-| --------------------------- | ----------------------------------- | ------------------------------------------------- |
-| `PORT`                      | `3333`                              | Porta HTTP                                        |
-| `NODE_ENV`                  | `development`                       | `development`, `test` ou `production`             |
-| `LOG_LEVEL`                 | `info`                              | Nível de log do pino                              |
-| `CORS_ORIGIN`               | `*`                                 | Origens liberadas, separadas por vírgula          |
-| `LL2_BASE_URL`              | `https://ll.thespacedevs.com/2.3.0` | URL base da Launch Library 2                      |
-| `LL2_TIMEOUT_MS`            | `15000`                             | Timeout das chamadas à LL2                        |
-| `LL2_MAX_REQUESTS_PER_HOUR` | `14`                                | Teto local de chamadas à LL2 (o limite real é 15) |
-| `REDIS_URL`                 | _(vazio)_                           | Opcional. Sem ele, o cache fica só em memória     |
+| Variável                    | Padrão                              | Descrição                                              |
+| --------------------------- | ----------------------------------- | ------------------------------------------------------ |
+| `PORT`                      | `3333`                              | Porta HTTP                                             |
+| `NODE_ENV`                  | `development`                       | `development`, `test` ou `production`                  |
+| `LOG_LEVEL`                 | `info`                              | Nível de log do pino                                   |
+| `CORS_ORIGIN`               | `*`                                 | Origens liberadas, separadas por vírgula               |
+| `LL2_BASE_URL`              | `https://ll.thespacedevs.com/2.3.0` | URL base da Launch Library 2                           |
+| `LL2_TIMEOUT_MS`            | `15000`                             | Timeout das chamadas à LL2                             |
+| `LL2_MAX_REQUESTS_PER_HOUR` | `14`                                | Teto local de chamadas à LL2 (o limite real é 15)      |
+| `LL2_MAX_CONCURRENCY`       | `2`                                 | Chamadas simultâneas à LL2                             |
+| `LL2_MAX_QUEUED`            | `4`                                 | Chamadas que esperam na fila; além disso, responde 503 |
+| `REDIS_URL`                 | _(vazio)_                           | Opcional. Sem ele, o cache fica só em memória          |
 
 ## Endpoints
 
@@ -259,9 +267,10 @@ Com o dado vencido, a resposta sai na hora com o valor antigo e a atualização 
 
 ## Testes e qualidade
 
-- **Vitest**, com 54 testes:
-  - **unitários:** mapper (inclusive contra respostas reais da LL2 salvas em `tests/fixtures`), caches, orçamento, client (HTTP mockado com **nock**) e service;
+- **Vitest**, com 99 testes:
+  - **unitários:** mapper (inclusive contra respostas reais da LL2 salvas em `tests/fixtures`), caches, orçamento, fila de chamadas, client (HTTP mockado com **nock**) e service;
   - **de rota:** com **supertest**;
+  - **com Redis real:** o orçamento compartilhado usa scripts Lua, então é testado contra um Redis de verdade. Esses testes só rodam com `REDIS_TEST_URL` (no CI, com um Redis descartável). Localmente: `docker run --rm -d -p 6380:6379 redis:7-alpine` e `REDIS_TEST_URL=redis://localhost:6380 npm test`;
   - **da documentação:** a spec OpenAPI é validada com o swagger-parser e precisa cobrir todas as rotas.
 - O service recebe um client falso por injeção de dependência, sem mock de módulo.
 - **CI no GitHub Actions** a cada push: lint, typecheck, format, testes e build.
