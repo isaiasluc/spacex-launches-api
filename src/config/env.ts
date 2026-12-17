@@ -10,6 +10,10 @@ const envSchema = z.object({
   LL2_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
   /** Teto local de chamadas à LL2 por hora (o limite real é 15; deixamos folga). */
   LL2_MAX_REQUESTS_PER_HOUR: z.coerce.number().int().positive().default(14),
+  /** Chamadas simultâneas à LL2 por processo. Em paralelo, as páginas detailed ficam lentas. */
+  LL2_MAX_CONCURRENCY: z.coerce.number().int().positive().default(2),
+  /** Chamadas que podem esperar na fila; além disso, a requisição é recusada na hora (503). */
+  LL2_MAX_QUEUED: z.coerce.number().int().nonnegative().default(4),
   /** Opcional: sem REDIS_URL a API usa só o cache em memória. */
   REDIS_URL: z.string().optional(),
 });

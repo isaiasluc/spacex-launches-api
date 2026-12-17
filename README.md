@@ -58,16 +58,18 @@ npm run dev
 
 Validadas com **zod** na inicialização: se algo estiver errado, a API nem sobe e mostra o erro.
 
-| Variável                    | Padrão                              | Descrição                                         |
-| --------------------------- | ----------------------------------- | ------------------------------------------------- |
-| `PORT`                      | `3333`                              | Porta HTTP                                        |
-| `NODE_ENV`                  | `development`                       | `development`, `test` ou `production`             |
-| `LOG_LEVEL`                 | `info`                              | Nível de log do pino                              |
-| `CORS_ORIGIN`               | `*`                                 | Origens liberadas, separadas por vírgula          |
-| `LL2_BASE_URL`              | `https://ll.thespacedevs.com/2.3.0` | URL base da Launch Library 2                      |
-| `LL2_TIMEOUT_MS`            | `15000`                             | Timeout das chamadas à LL2                        |
-| `LL2_MAX_REQUESTS_PER_HOUR` | `14`                                | Teto local de chamadas à LL2 (o limite real é 15) |
-| `REDIS_URL`                 | _(vazio)_                           | Opcional. Sem ele, o cache fica só em memória     |
+| Variável                    | Padrão                              | Descrição                                              |
+| --------------------------- | ----------------------------------- | ------------------------------------------------------ |
+| `PORT`                      | `3333`                              | Porta HTTP                                             |
+| `NODE_ENV`                  | `development`                       | `development`, `test` ou `production`                  |
+| `LOG_LEVEL`                 | `info`                              | Nível de log do pino                                   |
+| `CORS_ORIGIN`               | `*`                                 | Origens liberadas, separadas por vírgula               |
+| `LL2_BASE_URL`              | `https://ll.thespacedevs.com/2.3.0` | URL base da Launch Library 2                           |
+| `LL2_TIMEOUT_MS`            | `15000`                             | Timeout das chamadas à LL2                             |
+| `LL2_MAX_REQUESTS_PER_HOUR` | `14`                                | Teto local de chamadas à LL2 (o limite real é 15)      |
+| `LL2_MAX_CONCURRENCY`       | `2`                                 | Chamadas simultâneas à LL2                             |
+| `LL2_MAX_QUEUED`            | `4`                                 | Chamadas que esperam na fila; além disso, responde 503 |
+| `REDIS_URL`                 | _(vazio)_                           | Opcional. Sem ele, o cache fica só em memória          |
 
 ## Endpoints
 

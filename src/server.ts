@@ -7,6 +7,7 @@ import { createRedisClient, RedisCache } from './cache/redis.cache';
 import { LaunchLibraryClient } from './clients/launch-library/launch-library.client';
 import { RequestBudget } from './clients/launch-library/request-budget';
 import { env } from './config/env';
+import { ConcurrencyLimiter } from './lib/concurrency-limiter';
 import { logger } from './lib/logger';
 import { LaunchService } from './services/launch.service';
 
@@ -21,6 +22,7 @@ const client = new LaunchLibraryClient({
   baseURL: env.LL2_BASE_URL,
   timeoutMs: env.LL2_TIMEOUT_MS,
   budget: new RequestBudget(env.LL2_MAX_REQUESTS_PER_HOUR),
+  limiter: new ConcurrencyLimiter(env.LL2_MAX_CONCURRENCY, env.LL2_MAX_QUEUED),
 });
 const launchService = new LaunchService(client, cache);
 

@@ -1,5 +1,10 @@
 import axios, { type AxiosInstance } from 'axios';
-import { LaunchLibraryError, LaunchLibraryRateLimitError } from '../../errors/launch-library.error';
+import {
+  LaunchLibraryBusyError,
+  LaunchLibraryError,
+  LaunchLibraryRateLimitError,
+} from '../../errors/launch-library.error';
+import { type ConcurrencyLimiter, QueueFullError } from '../../lib/concurrency-limiter';
 import { type LL2Launch, ll2LaunchSchema, ll2PaginatedSchema } from './ll2.schemas';
 import { logger } from '../../lib/logger';
 import type { RequestBudget } from './request-budget';
@@ -9,11 +14,15 @@ export const SPACEX_LSP_ID = 121;
 
 /** Se a LL2 mandar 429 sem Retry-After, esperamos esse tempo antes de tentar de novo. */
 const DEFAULT_BLOCK_SECONDS = 15 * 60;
+/** Com a fila cheia, sugerimos tentar de novo depois desse tempo (uma página leva ~5 s na LL2). */
+const BUSY_RETRY_AFTER_SECONDS = 5;
 
 export interface LaunchLibraryClientOptions {
   baseURL: string;
   timeoutMs: number;
   budget: RequestBudget;
+  /** Limita as chamadas simultâneas à LL2 (páginas detailed são pesadas e ficam lentas em paralelo). */
+  limiter: ConcurrencyLimiter;
 }
 
 export interface PageParams {
@@ -30,9 +39,11 @@ export interface LL2Page {
 export class LaunchLibraryClient {
   private readonly http: AxiosInstance;
   private readonly budget: RequestBudget;
+  private readonly limiter: ConcurrencyLimiter;
 
-  constructor({ baseURL, timeoutMs, budget }: LaunchLibraryClientOptions) {
+  constructor({ baseURL, timeoutMs, budget, limiter }: LaunchLibraryClientOptions) {
     this.budget = budget;
+    this.limiter = limiter;
     this.http = axios.create({
       baseURL,
       timeout: timeoutMs,
@@ -113,8 +124,22 @@ export class LaunchLibraryClient {
     return { total: page.data.count, launches };
   }
 
-  /** Único ponto que fala com a LL2: passa pelo orçamento e traduz os erros. */
+  /**
+   * Único ponto que fala com a LL2: passa pela fila de chamadas simultâneas e pelo orçamento,
+   * e traduz os erros. O orçamento só é consumido quando a chamada sai da fila e vai de fato à LL2.
+   */
   private async request(path: string, params: Record<string, string | number>): Promise<unknown> {
+    try {
+      return await this.limiter.run(() => this.send(path, params));
+    } catch (error) {
+      if (error instanceof QueueFullError) {
+        throw new LaunchLibraryBusyError(BUSY_RETRY_AFTER_SECONDS, { cause: error });
+      }
+      throw error;
+    }
+  }
+
+  private async send(path: string, params: Record<string, string | number>): Promise<unknown> {
     if (!this.budget.tryConsume()) {
       throw new LaunchLibraryRateLimitError(this.budget.retryAfterSeconds());
     }
