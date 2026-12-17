@@ -51,6 +51,13 @@ export interface LaunchPage {
   meta: { page: number; pageSize: number; total: number; hasMore: boolean } & CacheMetaDTO;
 }
 
+export interface PageState {
+  /** Horário (ms) até quando a página é fresca. */
+  freshUntil: number;
+  /** Total de lançamentos da lista, guardado com a página. */
+  total: number;
+}
+
 export interface LaunchDetailResponse {
   data: LaunchDetailDTO;
   meta: CacheMetaDTO;
@@ -114,6 +121,21 @@ export class LaunchService {
         ...this.cacheMeta(first),
       },
     };
+  }
+
+  /**
+   * Busca a página na LL2 e grava no cache, esteja ela vencida ou não. Usado pelo cron de
+   * sincronização, que mantém as páginas frescas antes de alguém pedir.
+   */
+  async refreshPage(type: LaunchListType, page: number): Promise<void> {
+    const freshTtl = freshTtlSeconds(type, page);
+    await this.dedupe(pageKey(type, page), () => this.fetchPage(type, page, freshTtl));
+  }
+
+  /** Até quando a página em cache é fresca e o total da lista; undefined se não está em cache. */
+  async pageState(type: LaunchListType, page: number): Promise<PageState | undefined> {
+    const entry = await this.cache.get<CacheEntry<CachedPage>>(pageKey(type, page));
+    return entry ? { freshUntil: entry.freshUntil, total: entry.data.total } : undefined;
   }
 
   async getById(id: string): Promise<LaunchDetailResponse> {

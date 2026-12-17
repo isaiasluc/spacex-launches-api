@@ -135,6 +135,37 @@ describe('LaunchService', () => {
     });
   });
 
+  describe('refreshPage e pageState', () => {
+    it('pageState devolve undefined para página fora do cache', async () => {
+      expect(await service.pageState('upcoming', 1)).toBeUndefined();
+    });
+
+    it('refreshPage busca na LL2 mesmo com a página fresca e regrava a validade', async () => {
+      source.getUpcoming.mockResolvedValue(makePage(20, 135));
+      await service.list('upcoming', 2);
+      now += 10 * MINUTE;
+
+      await service.refreshPage('upcoming', 2);
+
+      expect(source.getUpcoming).toHaveBeenCalledTimes(2);
+      expect(source.getUpcoming).toHaveBeenLastCalledWith({ limit: 20, offset: 20 });
+      expect(await service.pageState('upcoming', 2)).toEqual({
+        freshUntil: now + 3 * 60 * MINUTE,
+        total: 135,
+      });
+    });
+
+    it('refreshPage também guarda o detalhe de cada lançamento', async () => {
+      const page = makePage(2);
+      source.getPast.mockResolvedValue(page);
+
+      await service.refreshPage('past', 1);
+
+      await service.getById(page.launches[0]?.id ?? '');
+      expect(source.getById).not.toHaveBeenCalled();
+    });
+  });
+
   describe('getById', () => {
     it('serve o detalhe de um lançamento que veio numa página, sem nova chamada', async () => {
       const page = makePage(3);

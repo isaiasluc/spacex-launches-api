@@ -35,3 +35,7 @@ export const pageKey = (type: LaunchListType, page: number) => `launches:${type}
 
 /** Uma página começa depois do último lançamento quando o offset dela já passou do total. */
 export const isPastTotal = (page: number, total: number) => (page - 1) * PAGE_SIZE >= total;
+
+/** Quantas páginas a API serve para uma lista com esse total (pelo menos 1, no máximo MAX_PAGE). */
+export const pageCount = (total: number) =>
+  Math.min(MAX_PAGE, Math.max(1, Math.ceil(total / PAGE_SIZE)));
