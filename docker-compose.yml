@@ -14,6 +14,11 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://localhost:3333/health']
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
     restart: unless-stopped
 
   redis:
