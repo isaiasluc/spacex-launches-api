@@ -29,22 +29,27 @@ export interface SyncResult {
  *
  * As páginas são buscadas uma por vez (sem pressa: ninguém está esperando). Uma falha ganha uma
  * nova tentativa; se falhar de novo, a página fica para a próxima execução. Sem orçamento, para.
+ *
+ * Cada página entra no máximo uma vez por execução. Como o plano é refeito com o relógio atual,
+ * numa execução lenta (timeouts da LL2) uma página recém-renovada já pode parecer "vencendo" de
+ * novo, e seria buscada outra vez à toa.
  */
 export async function runSync(source: SyncSource, options: SyncOptions): Promise<SyncResult> {
   const now = options.now ?? Date.now;
   const result: SyncResult = { refreshed: [], failed: [], calls: 0, stoppedBy: 'done' };
-  const failedKeys = new Set<string>();
+  const attempted = new Set<string>();
   const keyOf = ({ type, page }: PlannedPage) => `${type}:${page}`;
 
   for (;;) {
     const plan = planSync(await readStates(source), now(), options.horizonMs);
-    const next = plan.find((item) => !failedKeys.has(keyOf(item)));
+    const next = plan.find((item) => !attempted.has(keyOf(item)));
     if (!next) return result;
     if (result.calls >= options.maxCalls) {
       result.stoppedBy = 'max-calls';
       return result;
     }
 
+    attempted.add(keyOf(next));
     let succeeded = false;
     let lastError: unknown;
     for (let attempt = 1; attempt <= 2 && result.calls < options.maxCalls; attempt++) {
@@ -65,7 +70,6 @@ export async function runSync(source: SyncSource, options: SyncOptions): Promise
     if (succeeded) {
       result.refreshed.push(next);
     } else {
-      failedKeys.add(keyOf(next));
       result.failed.push({ ...next, error: errorMessage(lastError) });
     }
   }
