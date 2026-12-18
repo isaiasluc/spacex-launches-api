@@ -20,7 +20,8 @@ COPY --from=build /app/dist ./dist
 # Não roda como root.
 USER node
 EXPOSE 3333
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
-  CMD wget -qO- http://localhost:${PORT:-3333}/health || exit 1
+# Sem HEALTHCHECK aqui de propósito: o Railway passou a rodá-lo como sonda a cada 30 s, e essa
+# resposta conta como tráfego de saída, o que impede o App Sleeping. O healthcheck do deploy fica
+# no .railway/railway.ts e, no Docker local, no docker-compose.yml.
 
 CMD ["node", "dist/server.js"]
